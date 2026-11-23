@@ -296,10 +296,8 @@ Open **[http://localhost:3000](http://localhost:3000)**.
 
 ## 6. First-time usage
 
-1. Open `/register` and create an account  
-2. Verify your email (inbox, or console/dev link)  
-3. Sign in at `/login`  
-4. Use **Dashboard**, **Master Profile**, **Resumes**, **Builder**, **Settings**
+1. Open `/register` and create an account (you’re signed in automatically)  
+2. Use **Dashboard**, **Master Profile**, **Resumes**, **Builder**, **Settings**
 
 Guest path (no account): `/builder` still works for local editing/export; syncing and AI require sign-in.
 
@@ -337,8 +335,6 @@ Ensure `.env` has a strong `AUTH_SECRET` and a real `AUTH_URL` (your deployed UR
 | `/` | Landing |
 | `/register` | Create account |
 | `/login` | Sign in |
-| `/verify-email` | Complete email verification |
-| `/verify-email/pending` | Waiting for verification email |
 | `/dashboard` | Stats and recent activity |
 | `/profile` | Master professional profile |
 | `/resumes` | Resume library and templates |

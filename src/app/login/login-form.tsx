@@ -11,22 +11,16 @@ export default function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const callbackUrl = params.get("callbackUrl") || "/dashboard";
-  const verified = params.get("verified") === "1";
+  const registered = params.get("registered") === "1";
   const [email, setEmail] = useState(params.get("email") || "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [resendMessage, setResendMessage] = useState<string | null>(null);
-  const [devUrl, setDevUrl] = useState<string | null>(null);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    setUnverified(false);
-    setResendMessage(null);
-    setDevUrl(null);
 
     try {
       const checkRes = await fetch("/api/login-check", {
@@ -37,12 +31,7 @@ export default function LoginForm() {
       const check = await checkRes.json();
 
       if (!check.ok) {
-        if (check.reason === "unverified") {
-          setUnverified(true);
-          setError("Please verify your email before signing in.");
-        } else {
-          setError("Invalid email or password.");
-        }
+        setError("Invalid email or password.");
         setLoading(false);
         return;
       }
@@ -65,27 +54,6 @@ export default function LoginForm() {
     }
   };
 
-  const resend = async () => {
-    if (!email) {
-      setError("Enter your email to resend verification.");
-      return;
-    }
-    setResendMessage(null);
-    setDevUrl(null);
-    const res = await fetch("/api/resend-verification", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Could not resend email");
-      return;
-    }
-    setResendMessage(data.message || "Verification email sent.");
-    if (data.devVerifyUrl) setDevUrl(data.devVerifyUrl);
-  };
-
   return (
     <AuthShell
       title="Welcome back"
@@ -99,9 +67,9 @@ export default function LoginForm() {
         </p>
       }
     >
-      {verified ? (
+      {registered ? (
         <p className="mb-4 rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm text-[var(--accent-hover)]">
-          Email verified. You can sign in now.
+          Account created. Sign in to continue.
         </p>
       ) : null}
 
@@ -121,27 +89,10 @@ export default function LoginForm() {
           onChange={(e) => setPassword(e.target.value)}
         />
         {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-        {resendMessage ? (
-          <p className="text-sm text-[var(--accent)]">{resendMessage}</p>
-        ) : null}
-        {devUrl ? (
-          <p className="break-all text-xs text-[var(--ink-muted)]">
-            Dev link:{" "}
-            <a href={devUrl} className="font-semibold text-[var(--accent)]">
-              {devUrl}
-            </a>
-          </p>
-        ) : null}
         <Button type="submit" variant="primary" className="w-full" disabled={loading}>
           {loading ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-
-      {unverified ? (
-        <Button className="mt-3 w-full" onClick={resend}>
-          Resend verification email
-        </Button>
-      ) : null}
     </AuthShell>
   );
 }

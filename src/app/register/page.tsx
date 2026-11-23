@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
 import { type FormEvent, useState } from "react";
 import { AuthShell } from "@/components/auth-shell";
 import { Button, TextField } from "@/components/ui";
@@ -27,9 +28,17 @@ export default function RegisterPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Registration failed");
 
-      const params = new URLSearchParams({ email });
-      if (data.devVerifyUrl) params.set("devUrl", data.devVerifyUrl);
-      router.push(`/verify-email/pending?${params.toString()}`);
+      const result = await signIn("credentials", {
+        email,
+        password,
+        redirect: false,
+      });
+      if (result?.error) {
+        router.push(`/login?email=${encodeURIComponent(email)}`);
+        return;
+      }
+      router.push("/dashboard");
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed");
     } finally {
@@ -40,7 +49,7 @@ export default function RegisterPage() {
   return (
     <AuthShell
       title="Create your workspace"
-      subtitle="Start with a verified account. We’ll help you build a master profile you can turn into many tailored resumes."
+      subtitle="Create an account and build a master profile you can turn into many tailored resumes."
       footer={
         <p className="text-sm text-[var(--ink-muted)]">
           Already have an account?{" "}
@@ -71,7 +80,7 @@ export default function RegisterPage() {
           minLength={6}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          hint="At least 6 characters. We’ll email a verification link next."
+          hint="At least 6 characters."
         />
         {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
         <Button type="submit" variant="primary" className="w-full" disabled={loading}>

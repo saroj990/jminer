@@ -8,15 +8,13 @@ const schema = z.object({
   password: z.string().min(6),
 });
 
-/**
- * Pre-check used by the login form to distinguish bad credentials vs unverified email.
- */
+/** Pre-check used by the login form before NextAuth sign-in. */
 export async function POST(request: Request) {
   try {
     const body = schema.parse(await request.json());
     const user = await prisma.user.findUnique({
       where: { email: body.email.toLowerCase() },
-      select: { passwordHash: true, emailVerified: true },
+      select: { passwordHash: true },
     });
 
     if (!user) {
@@ -26,10 +24,6 @@ export async function POST(request: Request) {
     const valid = await bcrypt.compare(body.password, user.passwordHash);
     if (!valid) {
       return NextResponse.json({ ok: false, reason: "invalid" as const });
-    }
-
-    if (!user.emailVerified) {
-      return NextResponse.json({ ok: false, reason: "unverified" as const });
     }
 
     return NextResponse.json({ ok: true });

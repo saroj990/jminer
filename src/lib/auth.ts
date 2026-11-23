@@ -1,12 +1,8 @@
-import NextAuth, { CredentialsSignin } from "next-auth";
+import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-
-class EmailUnverifiedError extends CredentialsSignin {
-  code = "email_unverified";
-}
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -38,15 +34,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
         if (!valid) return null;
 
-        if (!user.emailVerified) {
-          throw new EmailUnverifiedError();
-        }
-
         return {
           id: user.id,
           email: user.email,
           name: user.name,
-          emailVerified: user.emailVerified,
         };
       },
     }),
@@ -55,22 +46,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user }) {
       if (user?.id) {
         token.sub = user.id;
-        token.isEmailVerified = Boolean(
-          (user as { emailVerified?: Date | null }).emailVerified,
-        );
-      } else if (token.sub) {
-        const dbUser = await prisma.user.findUnique({
-          where: { id: token.sub },
-          select: { emailVerified: true },
-        });
-        token.isEmailVerified = Boolean(dbUser?.emailVerified);
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user && token.sub) {
         session.user.id = token.sub;
-        session.user.isEmailVerified = Boolean(token.isEmailVerified);
       }
       return session;
     },

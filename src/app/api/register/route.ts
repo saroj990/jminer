@@ -1,7 +1,6 @@
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createAndSendVerificationEmail } from "@/lib/email-verification";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
@@ -43,16 +42,9 @@ export async function POST(request: Request) {
       select: { id: true, email: true, name: true },
     });
 
-    const { verifyUrl } = await createAndSendVerificationEmail(user);
-
     return NextResponse.json(
       {
         user: { id: user.id, email: user.email, name: user.name },
-        requiresVerification: true,
-        // Exposed only when using console/dev mailer so local testing is easy
-        ...(process.env.NODE_ENV === "development" && !process.env.RESEND_API_KEY && !process.env.SMTP_HOST
-          ? { devVerifyUrl: verifyUrl }
-          : {}),
       },
       { status: 201 },
     );

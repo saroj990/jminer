@@ -12,26 +12,15 @@ model User {
   email         String                   @unique
   passwordHash  String
   name          String?
-  emailVerified DateTime?
   createdAt     DateTime                 @default(now())
   updatedAt     DateTime                 @updatedAt
   profile       Profile?
   resumes       Resume[]
   preferences   UserPreferences?
-  emailTokens        EmailVerificationToken[]
   upworkLeads        UpworkJobLead[]
   jobApplications    JobApplication[]
   trackedCompanies   TrackedCompany[]
   companyJobListings CompanyJobListing[]
-}
-
-model EmailVerificationToken {
-  id        String   @id @default(cuid())
-  token     String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
 }
 
 model UserPreferences {
