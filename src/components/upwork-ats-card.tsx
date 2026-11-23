@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui";
+import { uniqueStrings } from "@/lib/unique-strings";
 
 export type AtsAnalysis = {
   score: number;
@@ -62,12 +63,13 @@ function ScoreRing({ score, compact }: { score: number; compact?: boolean }) {
 }
 
 function PillList({ items, variant }: { items: string[]; variant: "match" | "gap" }) {
-  if (!items.length) return <p className="text-sm text-[var(--ink-muted)]">—</p>;
+  const visible = uniqueStrings(items);
+  if (!visible.length) return <p className="text-sm text-[var(--ink-muted)]">—</p>;
   return (
     <ul className="flex flex-wrap gap-1.5">
-      {items.map((item) => (
+      {visible.map((item, index) => (
         <li
-          key={item}
+          key={`${index}-${item}`}
           className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${
             variant === "match"
               ? "bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent)]/25"
@@ -181,8 +183,8 @@ export function UpworkAtsCard({
                 <h3 className="text-sm font-semibold text-[var(--ink)]">Where you excel</h3>
                 {ats.strengths.length ? (
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--ink-soft)]">
-                    {ats.strengths.map((s) => (
-                      <li key={s}>{s}</li>
+                    {uniqueStrings(ats.strengths).map((s, index) => (
+                      <li key={`${index}-${s}`}>{s}</li>
                     ))}
                   </ul>
                 ) : (

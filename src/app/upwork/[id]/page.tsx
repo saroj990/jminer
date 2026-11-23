@@ -243,9 +243,9 @@ export default function UpworkLeadDetailPage() {
           <h3 className="mt-4 text-sm font-semibold text-[var(--ink)]">Tech stack</h3>
           {lead.techStack.length ? (
             <ul className="mt-2 flex flex-wrap gap-1.5">
-              {lead.techStack.map((skill) => (
+              {lead.techStack.map((skill, index) => (
                 <li
-                  key={skill}
+                  key={`${index}-${skill}`}
                   className="rounded-full bg-[var(--panel-muted)] px-2.5 py-1 text-xs font-medium text-[var(--ink-soft)] ring-1 ring-[var(--line)]"
                 >
                   {skill}

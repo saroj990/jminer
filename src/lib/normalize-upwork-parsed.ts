@@ -1,5 +1,6 @@
 import { parsedUpworkJobSchema, type ParsedUpworkJob } from "@/types/upwork-lead";
 import { normalizeJobUrl } from "@/lib/upwork-posted-at";
+import { uniqueStrings } from "@/lib/unique-strings";
 
 function numOrNull(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
@@ -50,6 +51,7 @@ export function normalizeUpworkParsed(raw: unknown): ParsedUpworkJob {
       .map((s) => s.trim())
       .filter(Boolean);
   }
+  techStack = uniqueStrings(techStack);
 
   const client = clientRaw
     ? {
