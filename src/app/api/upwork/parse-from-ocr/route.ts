@@ -8,6 +8,7 @@ import {
 import { generateWithFallback } from "@/lib/ai/providers";
 import { mergeUpworkOcrHints, normalizeUpworkParsed } from "@/lib/normalize-upwork-parsed";
 import { derivePostedAtFromRelativeText } from "@/lib/upwork-posted-at";
+import { evaluateUpworkImportReadiness } from "@/lib/upwork-import-requirements";
 
 const schema = z.object({
   ocrText: z.string().min(80),
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
       postedAtIso: postedAt?.toISOString(),
     };
 
+    const readiness = evaluateUpworkImportReadiness(withPosted);
+
     return NextResponse.json({
       parsed: withPosted,
       capturedAt: capturedAt.toISOString(),
@@ -59,6 +62,7 @@ export async function POST(request: Request) {
       provider: result.provider,
       model: result.model,
       mode,
+      importReadiness: readiness,
     });
   } catch (err) {
     if (err instanceof Response) return err;

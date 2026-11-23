@@ -10,6 +10,11 @@ import {
   isUsableJobUrl,
 } from "@/lib/upwork-posted-at";
 import type { ParsedUpworkJob } from "@/types/upwork-lead";
+import {
+  evaluateUpworkImportReadiness,
+  upworkImportFailureSummary,
+  type UpworkImportCheck,
+} from "@/lib/upwork-import-requirements";
 
 type LeadRow = {
   id: string;
@@ -32,6 +37,49 @@ function scoreBadge(score: number | null) {
   return `${score} · low`;
 }
 
+function ImportReadinessChecklist({ checks }: { checks: UpworkImportCheck[] }) {
+  const failed = checks.some((c) => !c.ok);
+  return (
+    <div
+      className={`rounded-lg border px-3 py-3 text-sm ${
+        failed
+          ? "border-[var(--danger)]/40 bg-[var(--danger)]/5"
+          : "border-[var(--accent)]/40 bg-[var(--accent-soft)]"
+      }`}
+      role="status"
+    >
+      <p className="font-semibold text-[var(--ink)]">
+        {failed ? "Cannot save yet — required checklist" : "Ready to save"}
+      </p>
+      <p className="mt-1 text-xs text-[var(--ink-muted)]">
+        {failed
+          ? "Fix the items below and re-import screenshots. Saving is blocked to avoid incomplete leads."
+          : "All required fields were detected from your screenshots."}
+      </p>
+      <ul className="mt-3 space-y-2">
+        {checks.map((check) => (
+          <li key={check.id} className="flex gap-2 text-xs">
+            <span
+              className={`mt-0.5 shrink-0 font-bold ${check.ok ? "text-[var(--accent)]" : "text-[var(--danger)]"}`}
+              aria-hidden
+            >
+              {check.ok ? "✓" : "✗"}
+            </span>
+            <div>
+              <p className={`font-medium ${check.ok ? "text-[var(--ink)]" : "text-[var(--ink)]"}`}>
+                {check.label}
+              </p>
+              {!check.ok ? (
+                <p className="mt-0.5 text-[var(--ink-muted)]">{check.hint}</p>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function UpworkLeadsPage() {
   const [leads, setLeads] = useState<LeadRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,6 +99,10 @@ export default function UpworkLeadsPage() {
   } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [importReadiness, setImportReadiness] = useState<{
+    ready: boolean;
+    checks: UpworkImportCheck[];
+  } | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -123,6 +175,7 @@ export default function UpworkLeadsPage() {
     setParsed(null);
     setDuplicateExisting(null);
     setOcrCapturedAt(null);
+    setImportReadiness(null);
     try {
       const picked = Array.from(files).slice(0, 3); // re-sorted inside ocrImageFiles
       setParsePhase("ocr");
@@ -143,6 +196,10 @@ export default function UpworkLeadsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Parse failed");
       setParsed(data.parsed);
+      setImportReadiness(
+        data.importReadiness ??
+          evaluateUpworkImportReadiness(data.parsed),
+      );
     } catch (err) {
       setParseError(err instanceof Error ? err.message : "Parse failed");
     } finally {
@@ -174,6 +231,13 @@ export default function UpworkLeadsPage() {
 
   const saveParsed = async (allowDuplicate = false) => {
     if (!parsed) return;
+    const readiness =
+      importReadiness ?? evaluateUpworkImportReadiness(parsed);
+    if (!readiness.ready) {
+      setImportReadiness(readiness);
+      setParseError(upworkImportFailureSummary(readiness.checks));
+      return;
+    }
     setSaving(true);
     if (!allowDuplicate) setError(null);
     try {
@@ -192,10 +256,16 @@ export default function UpworkLeadsPage() {
         setParseError(data.error);
         return;
       }
+      if (res.status === 422 && data.importReadiness) {
+        setImportReadiness(data.importReadiness);
+        setParseError(data.error || upworkImportFailureSummary(data.importReadiness.checks));
+        return;
+      }
       if (!res.ok) throw new Error(data.error || "Save failed");
       setParsed(null);
       setDuplicateExisting(null);
       setParseError(null);
+      setImportReadiness(null);
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -285,12 +355,22 @@ export default function UpworkLeadsPage() {
                 </p>
               </div>
             ) : null}
+            {importReadiness ? (
+              <ImportReadinessChecklist checks={importReadiness.checks} />
+            ) : null}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => saveParsed(false)} disabled={saving}>
+              <Button
+                onClick={() => saveParsed(false)}
+                disabled={saving || !importReadiness?.ready}
+              >
                 {saving ? "Saving…" : "Save to list"}
               </Button>
               {duplicateExisting ? (
-                <Button variant="secondary" onClick={() => saveParsed(true)} disabled={saving}>
+                <Button
+                  variant="secondary"
+                  onClick={() => saveParsed(true)}
+                  disabled={saving || !importReadiness?.ready}
+                >
                   Save anyway
                 </Button>
               ) : null}
@@ -300,6 +380,7 @@ export default function UpworkLeadsPage() {
                   setParsed(null);
                   setDuplicateExisting(null);
                   setParseError(null);
+                  setImportReadiness(null);
                 }}
               >
                 Discard

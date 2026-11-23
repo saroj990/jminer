@@ -9,6 +9,10 @@ import {
   normalizeJobUrl,
 } from "@/lib/upwork-posted-at";
 import { parsedUpworkJobSchema, upworkLeadInputSchema } from "@/types/upwork-lead";
+import {
+  evaluateUpworkImportReadiness,
+  upworkImportFailureSummary,
+} from "@/lib/upwork-import-requirements";
 
 export async function GET() {
   try {
@@ -45,6 +49,19 @@ export async function POST(request: Request) {
       "capturedAt" in body && body.capturedAt
         ? new Date(body.capturedAt)
         : undefined;
+
+    if ("parsed" in body) {
+      const readiness = evaluateUpworkImportReadiness(body.parsed);
+      if (!readiness.ready) {
+        return NextResponse.json(
+          {
+            error: upworkImportFailureSummary(readiness.checks),
+            importReadiness: readiness,
+          },
+          { status: 422 },
+        );
+      }
+    }
 
     const data =
       "parsed" in body
