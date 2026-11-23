@@ -61,6 +61,7 @@ export async function POST(_request: Request, { params }: Params) {
     const result = await generateWithFallback(
       mode,
       buildAtsMessages({ resume, jobDescription }),
+      { userId },
     );
 
     const analysis = extractJson<AtsAnalysis>(result.text);

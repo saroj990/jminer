@@ -1,19 +1,39 @@
 import { NextResponse } from "next/server";
-
-type OllamaTags = {
-  models?: Array<{ name?: string; model?: string }>;
-};
+import { auth } from "@/lib/auth";
+import {
+  envOllamaConfig,
+  fetchOllamaModelNames,
+  ollamaConfigForUser,
+  ollamaModelMatches,
+  normalizeOllamaBaseUrl,
+} from "@/lib/ollama-config";
 
 /**
- * Open health check for local (Ollama) and online AI configuration.
- * Used by the import dialog when "With AI" is selected.
+ * Health check for local (Ollama) and online AI configuration.
+ * Uses signed-in user's Ollama settings when available.
  */
-export async function GET() {
-  const base = (process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").replace(
-    /\/$/,
-    "",
-  );
-  const configuredModel = process.env.OLLAMA_MODEL || "llama3.2";
+export async function GET(request: Request) {
+  const baseUrlParam = new URL(request.url).searchParams.get("baseUrl");
+  const env = envOllamaConfig();
+
+  let configuredModel = env.model;
+  let baseUrl = env.baseUrl;
+
+  try {
+    const session = await auth();
+    if (session?.user?.id) {
+      const userOllama = await ollamaConfigForUser(session.user.id);
+      baseUrl = userOllama.baseUrl;
+      configuredModel = userOllama.model;
+    }
+  } catch {
+    /* guest / unauthenticated */
+  }
+
+  if (baseUrlParam) {
+    const normalized = normalizeOllamaBaseUrl(baseUrlParam);
+    if (normalized) baseUrl = normalized;
+  }
 
   const online = {
     gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
@@ -22,79 +42,26 @@ export async function GET() {
   };
   const onlineReady = online.gemini || online.cerebras || online.groq;
 
-  let ollama: {
-    ok: boolean;
-    baseUrl: string;
-    configuredModel: string;
-    modelFound: boolean;
-    models: string[];
-    latencyMs: number | null;
-    error: string | null;
-  } = {
-    ok: false,
-    baseUrl: base,
+  const tags = await fetchOllamaModelNames(baseUrl);
+  const modelFound = tags.models.some((name) =>
+    ollamaModelMatches(configuredModel, name),
+  );
+
+  const ollama = {
+    ok: tags.ok,
+    baseUrl: tags.baseUrl,
     configuredModel,
-    modelFound: false,
-    models: [],
-    latencyMs: null,
-    error: null,
+    modelFound,
+    models: tags.models,
+    latencyMs: tags.latencyMs,
+    error: tags.error
+      ? tags.error
+      : modelFound
+        ? null
+        : tags.ok
+          ? `Connected, but model "${configuredModel}" was not found on this server.`
+          : null,
   };
-
-  const started = Date.now();
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(`${base}/api/tags`, {
-      method: "GET",
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    clearTimeout(timeout);
-    const latencyMs = Date.now() - started;
-
-    if (!res.ok) {
-      ollama = {
-        ...ollama,
-        latencyMs,
-        error: `Ollama responded with HTTP ${res.status}`,
-      };
-    } else {
-      const data = (await res.json()) as OllamaTags;
-      const models = (data.models ?? [])
-        .map((m) => m.name || m.model || "")
-        .filter(Boolean);
-      const modelFound = models.some((name) => {
-        if (name === configuredModel) return true;
-        // Accept tag variants like "llama3.1:8b-instruct-q4_0" when configured is "llama3.1:8b"
-        if (name.startsWith(`${configuredModel}-`) || name.startsWith(`${configuredModel}:`)) {
-          return true;
-        }
-        return false;
-      });
-      ollama = {
-        ok: true,
-        baseUrl: base,
-        configuredModel,
-        modelFound,
-        models,
-        latencyMs,
-        error: modelFound
-          ? null
-          : `Connected, but model "${configuredModel}" was not found. Run: ollama pull ${configuredModel}`,
-      };
-    }
-  } catch (err) {
-    ollama = {
-      ...ollama,
-      latencyMs: Date.now() - started,
-      error:
-        err instanceof Error
-          ? err.name === "AbortError"
-            ? "Ollama timed out. Is it running?"
-            : `Cannot reach Ollama (${err.message})`
-          : "Cannot reach Ollama",
-    };
-  }
 
   return NextResponse.json({
     ollama,

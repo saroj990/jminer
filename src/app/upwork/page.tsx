@@ -49,6 +49,8 @@ export default function UpworkLeadsPage() {
     clientName: string;
     postedAtText: string;
   } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -57,10 +59,58 @@ export default function UpworkLeadsPage() {
         if (!res.ok) throw new Error("Failed to load");
         return res.json();
       })
-      .then((data) => setLeads(data.leads))
+      .then((data) => {
+        setLeads(data.leads);
+        setSelectedIds((prev) => {
+          const valid = new Set(data.leads.map((l: LeadRow) => l.id));
+          return new Set([...prev].filter((id) => valid.has(id)));
+        });
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  const allSelected = leads.length > 0 && selectedIds.size === leads.length;
+  const someSelected = selectedIds.size > 0;
+
+  const toggleAll = () => {
+    setSelectedIds(allSelected ? new Set() : new Set(leads.map((l) => l.id)));
+  };
+
+  const toggleOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const bulkDelete = async () => {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    const ok = window.confirm(
+      `Delete ${ids.length} lead${ids.length === 1 ? "" : "s"}? This cannot be undone.`,
+    );
+    if (!ok) return;
+    setBulkDeleting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/upwork/leads/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Delete failed");
+      setSelectedIds(new Set());
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -74,7 +124,7 @@ export default function UpworkLeadsPage() {
     setDuplicateExisting(null);
     setOcrCapturedAt(null);
     try {
-      const picked = Array.from(files).slice(0, 3);
+      const picked = Array.from(files).slice(0, 3); // re-sorted inside ocrImageFiles
       setParsePhase("ocr");
       const ocrText = await ocrImageFiles(picked);
       const capturedAt = new Date().toISOString();
@@ -176,7 +226,8 @@ export default function UpworkLeadsPage() {
           Import from screenshots
         </h2>
         <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          Tip: one screenshot with title + client sidebar, second with Skills + Activity on this
+          Tip: one screenshot with title + connects (top-right) + client sidebar; more images
+          are ordered by filename timestamp or file date. Second shot is often Skills + Activity on
           job.
         </p>
         <input
@@ -261,10 +312,43 @@ export default function UpworkLeadsPage() {
       {error ? <p className="mb-4 text-sm text-[var(--danger)]">{error}</p> : null}
 
       <section className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] shadow-[var(--shadow)]">
+        {someSelected ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--panel-muted)] px-4 py-3">
+            <p className="text-sm text-[var(--ink-muted)]">
+              <span className="font-semibold text-[var(--ink)]">{selectedIds.size}</span> selected
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setSelectedIds(new Set())}>
+                Clear selection
+              </Button>
+              <button
+                type="button"
+                disabled={bulkDeleting}
+                onClick={bulkDelete}
+                className="rounded-xl bg-[var(--danger)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {bulkDeleting ? "Deleting…" : `Delete selected`}
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--line)] bg-[var(--panel-muted)] text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                <th className="w-10 px-3 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all leads"
+                    checked={allSelected}
+                    disabled={loading || leads.length === 0}
+                    onChange={toggleAll}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someSelected && !allSelected;
+                    }}
+                    className="h-4 w-4 rounded border-[var(--line)] accent-[var(--accent)]"
+                  />
+                </th>
                 <th className="px-4 py-3">Project</th>
                 <th className="px-4 py-3">Client</th>
                 <th className="px-4 py-3">Connects</th>
@@ -279,13 +363,13 @@ export default function UpworkLeadsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-[var(--ink-muted)]">
+                  <td colSpan={10} className="px-4 py-8 text-[var(--ink-muted)]">
                     Loading…
                   </td>
                 </tr>
               ) : leads.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-[var(--ink-muted)]">
+                  <td colSpan={10} className="px-4 py-8 text-[var(--ink-muted)]">
                     No leads yet. Import screenshots above.
                   </td>
                 </tr>
@@ -293,8 +377,19 @@ export default function UpworkLeadsPage() {
                 leads.map((lead) => (
                   <tr
                     key={lead.id}
-                    className="border-b border-[var(--line)] transition hover:bg-[var(--panel-muted)]"
+                    className={`border-b border-[var(--line)] transition hover:bg-[var(--panel-muted)] ${
+                      selectedIds.has(lead.id) ? "bg-[var(--accent-soft)]/40" : ""
+                    }`}
                   >
+                    <td className="px-3 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${lead.title}`}
+                        checked={selectedIds.has(lead.id)}
+                        onChange={() => toggleOne(lead.id)}
+                        className="h-4 w-4 rounded border-[var(--line)] accent-[var(--accent)]"
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <Link
                         href={`/upwork/${lead.id}`}

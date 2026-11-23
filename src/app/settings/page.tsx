@@ -3,15 +3,19 @@
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { useTheme, type Theme } from "@/components/theme-provider";
-import { Button } from "@/components/ui";
+import { Button, TextField } from "@/components/ui";
 import type { AIMode } from "@/lib/ai/providers";
 
 type Prefs = {
   mode: AIMode;
   onlineProviders: string[];
   localProviders: string[];
-  ollamaBaseUrl?: string;
-  ollamaModel?: string;
+  ollamaBaseUrl: string;
+  ollamaModel: string;
+  ollamaBaseUrlOverride: string | null;
+  ollamaModelOverride: string | null;
+  ollamaFromUserPrefs?: boolean;
+  ollamaEnvDefaults?: { baseUrl: string; model: string };
 };
 
 export default function SettingsPage() {
@@ -21,13 +25,24 @@ export default function SettingsPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [ollamaUrl, setOllamaUrl] = useState("");
+  const [ollamaModel, setOllamaModel] = useState("");
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [modelsLatency, setModelsLatency] = useState<number | null>(null);
+
   const load = () => {
     fetch("/api/preferences")
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed to load settings");
         return res.json();
       })
-      .then(setPrefs)
+      .then((data: Prefs) => {
+        setPrefs(data);
+        setOllamaUrl(data.ollamaBaseUrlOverride ?? data.ollamaBaseUrl);
+        setOllamaModel(data.ollamaModelOverride ?? data.ollamaModel);
+      })
       .catch((err) => setError(err.message));
   };
 
@@ -64,6 +79,90 @@ export default function SettingsPage() {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const fetchModels = async () => {
+    setModelsLoading(true);
+    setModelsError(null);
+    setMessage(null);
+    try {
+      const q = new URLSearchParams();
+      if (ollamaUrl.trim()) q.set("baseUrl", ollamaUrl.trim());
+      const res = await fetch(`/api/ollama/models?${q.toString()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not fetch models");
+      if (!data.ok) throw new Error(data.error || "Ollama unreachable");
+      setModelOptions(data.models ?? []);
+      setModelsLatency(data.latencyMs ?? null);
+      if (data.models?.length && !data.models.includes(ollamaModel)) {
+        const preferred =
+          data.models.find((m: string) => data.modelFound && m === data.selectedModel) ??
+          data.models[0];
+        setOllamaModel(preferred);
+      }
+      setMessage(`Found ${data.models?.length ?? 0} models on ${data.baseUrl}.`);
+    } catch (err) {
+      setModelsError(err instanceof Error ? err.message : "Fetch failed");
+      setModelOptions([]);
+    } finally {
+      setModelsLoading(false);
+    }
+  };
+
+  const saveOllama = async () => {
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ollamaBaseUrl: ollamaUrl.trim() || null,
+          ollamaModel: ollamaModel.trim() || null,
+          aiMode: "local",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save");
+      setPrefs((prev) =>
+        prev
+          ? {
+              ...prev,
+              mode: data.mode,
+              ollamaBaseUrl: data.ollamaBaseUrl,
+              ollamaModel: data.ollamaModel,
+              ollamaBaseUrlOverride: data.ollamaBaseUrlOverride,
+              ollamaModelOverride: data.ollamaModelOverride,
+            }
+          : data,
+      );
+      setMessage("Ollama server and model saved. Local AI mode is active.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resetOllamaToEnv = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ollamaBaseUrl: null, ollamaModel: null }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to reset");
+      load();
+      setMessage("Using Ollama defaults from .env again.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Reset failed");
     } finally {
       setSaving(false);
     }
@@ -117,7 +216,7 @@ export default function SettingsPage() {
           AI provider mode
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-[var(--ink-muted)]">
-          Toggle between online cloud providers and local Ollama. Online uses automatic
+          Toggle between online cloud providers and local or remote Ollama. Online uses automatic
           fallback: Gemini Flash → Cerebras → Groq.
         </p>
 
@@ -151,14 +250,90 @@ export default function SettingsPage() {
                 : "border-[var(--line)] hover:border-[var(--accent)]"
             }`}
           >
-            <p className="font-semibold text-[var(--ink)]">Local</p>
+            <p className="font-semibold text-[var(--ink)]">Local / remote Ollama</p>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">
-              Ollama only ({prefs?.ollamaModel || "llama3.2"})
+              {prefs?.ollamaModel || "—"}
             </p>
             <p className="mt-2 text-xs text-[var(--ink-muted)]">
               {prefs?.ollamaBaseUrl || "http://127.0.0.1:11434"}
             </p>
           </button>
+        </div>
+
+        <div className="mt-8 border-t border-[var(--line)] pt-6">
+          <h3 className="font-semibold text-[var(--ink)]">Ollama server</h3>
+          <p className="mt-2 text-sm text-[var(--ink-muted)]">
+            Point at a machine on your LAN or Tailscale (e.g.{" "}
+            <code className="text-[var(--ink-soft)]">http://100.x.x.x:11434</code>). Fetch models
+            from that host, pick one, then save. Settings override <code>.env</code> for your
+            account.
+          </p>
+
+          <div className="mt-4 space-y-4">
+            <TextField
+              label="Ollama base URL"
+              value={ollamaUrl}
+              onChange={(e) => setOllamaUrl(e.target.value)}
+              placeholder="http://100.126.67.28:11434"
+              hint="No trailing path — port 11434 by default"
+            />
+
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={fetchModels} disabled={modelsLoading || saving}>
+                {modelsLoading ? "Fetching…" : "Fetch models"}
+              </Button>
+              {modelsLatency != null ? (
+                <span className="self-center text-xs text-[var(--ink-muted)]">
+                  {modelsLatency}ms
+                </span>
+              ) : null}
+            </div>
+
+            {modelsError ? (
+              <p className="text-sm text-[var(--danger)]">{modelsError}</p>
+            ) : null}
+
+            {modelOptions.length > 0 ? (
+              <label className="block text-sm">
+                <span className="mb-1.5 block font-medium text-[var(--ink)]">Model</span>
+                <select
+                  value={ollamaModel}
+                  onChange={(e) => setOllamaModel(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)]"
+                >
+                  {modelOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <TextField
+                label="Model name"
+                value={ollamaModel}
+                onChange={(e) => setOllamaModel(e.target.value)}
+                placeholder="glm-4.7-flash:latest"
+                hint='Fetch models above, or type the exact name from "ollama list" on the server'
+              />
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" onClick={saveOllama} disabled={saving}>
+                Save Ollama settings
+              </Button>
+              <Button onClick={resetOllamaToEnv} disabled={saving}>
+                Use .env defaults
+              </Button>
+            </div>
+
+            {prefs?.ollamaEnvDefaults ? (
+              <p className="text-xs text-[var(--ink-muted)]">
+                .env fallback: {prefs.ollamaEnvDefaults.baseUrl} ·{" "}
+                {prefs.ollamaEnvDefaults.model}
+              </p>
+            ) : null}
+          </div>
         </div>
 
         {message ? (
@@ -171,9 +346,10 @@ export default function SettingsPage() {
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>Add keys in <code>.env</code>: GEMINI_API_KEY, CEREBRAS_API_KEY, GROQ_API_KEY</li>
             <li>
-              For local mode: install Ollama, run <code>ollama pull llama3.2</code>, keep it running
+              Thinking models (e.g. GLM) work best with JSON tasks when thinking is disabled
+              server-side — already handled in the app
             </li>
-            <li>You can also override mode per AI request in the builder</li>
+            <li>You can override mode per AI request in the builder</li>
           </ul>
           <Button className="mt-3" onClick={load} disabled={saving}>
             Refresh status

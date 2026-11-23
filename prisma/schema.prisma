@@ -31,6 +31,10 @@ model UserPreferences {
   aiMode String @default("online")
   /// Saved resume used for Upwork ATS matching (latest version snapshot)
   primaryResumeId String?
+  /// Overrides OLLAMA_BASE_URL from .env when set
+  ollamaBaseUrl String?
+  /// Overrides OLLAMA_MODEL from .env when set
+  ollamaModel String?
 }
 
 model Profile {

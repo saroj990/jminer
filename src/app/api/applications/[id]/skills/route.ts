@@ -54,6 +54,7 @@ export async function POST(_request: Request, { params }: Params) {
     const result = await generateWithFallback(
       mode,
       buildSkillsFitMessages({ resume, jobDescription }),
+      { userId },
     );
 
     const analysis = skillFitAnalysisSchema.parse(extractJson(result.text));

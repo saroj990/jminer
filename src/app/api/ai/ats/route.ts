@@ -22,6 +22,7 @@ export async function POST(request: Request) {
         resume: body.resume,
         jobDescription: body.jobDescription,
       }),
+      { userId },
     );
     const analysis = extractJson<{
       score: number;

@@ -2,7 +2,8 @@ import type { ParsedUpworkJob } from "@/types/upwork-lead";
 import { extractJson } from "@/lib/ai/prompts";
 
 export const UPWORK_PARSE_SYSTEM = `You extract structured data from OCR text of Upwork job posting screenshots.
-The text may come from one or two images (job + client sidebar, then skills/activity). OCR may have typos or broken layout — infer carefully.
+Images are ordered oldest→newest. SCREENSHOT 1 (primary) has the job title, description start, client sidebar, and **Required Connects** (top-right, e.g. "8 Connects" or "Required Connects: 13"). Later screenshots often have Skills + Activity only.
+OCR may have typos or broken layout — infer carefully. Always set connectsRequired when any "N Connects" pattern appears on screenshot 1 (integer N only).
 Merge all visible facts into one JSON object. Use null for unknown numbers.
 Return ONLY valid JSON matching this schema (no markdown):
 {

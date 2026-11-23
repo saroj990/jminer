@@ -35,6 +35,7 @@ export async function POST(_request: Request, { params }: Params) {
         clientInfo: parseJsonObject(row.clientInfoJson),
         activity: parseJsonObject(row.activityJson),
       }),
+      { userId },
     );
 
     const raw = upworkAnalysisSchema.parse(extractJson(result.text));

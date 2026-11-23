@@ -1,4 +1,14 @@
+import {
+  envOllamaConfig,
+  ollamaConfigForUser,
+  type OllamaRuntimeConfig,
+} from "@/lib/ollama-config";
+
 export type AIMode = "online" | "local";
+
+export type GenerateWithFallbackOptions = {
+  userId?: string;
+};
 
 export type AIProviderId = "gemini" | "cerebras" | "groq" | "ollama";
 
@@ -147,12 +157,9 @@ export async function generateWithGroq(
 
 export async function generateWithOllama(
   messages: AIChatMessage[],
+  config?: OllamaRuntimeConfig,
 ): Promise<AIGenerateResult> {
-  const base = (process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").replace(
-    /\/$/,
-    "",
-  );
-  const model = process.env.OLLAMA_MODEL || "llama3.2";
+  const { baseUrl: base, model } = config ?? envOllamaConfig();
 
   try {
     const data = await postJson(
@@ -162,6 +169,8 @@ export async function generateWithOllama(
         messages,
         stream: false,
         format: "json",
+        /** Thinking models (e.g. glm-4.7-flash) may return empty content otherwise. */
+        think: false,
         keep_alive: "15m",
         options: {
           temperature: 0.1,
@@ -170,8 +179,11 @@ export async function generateWithOllama(
       },
       {},
     );
-    const message = data.message as { content?: string } | undefined;
-    const text = message?.content ?? "";
+    const message = data.message as { content?: string; thinking?: string } | undefined;
+    let text = message?.content?.trim() ?? "";
+    if (!text && message?.thinking?.trim()) {
+      text = message.thinking.trim();
+    }
     if (!text.trim()) throw new Error("Empty response from Ollama");
     return { text, provider: "ollama", model };
   } catch (err) {
@@ -197,12 +209,20 @@ export type AIAttempt = {
 export async function generateWithFallback(
   mode: AIMode,
   messages: AIChatMessage[],
+  options?: GenerateWithFallbackOptions,
 ): Promise<AIGenerateResult & { attempts: AIAttempt[] }> {
   const attempts: AIAttempt[] = [];
 
+  const ollamaConfig =
+    mode === "local"
+      ? options?.userId
+        ? await ollamaConfigForUser(options.userId)
+        : envOllamaConfig()
+      : null;
+
   const chain: Array<() => Promise<AIGenerateResult>> =
     mode === "local"
-      ? [() => generateWithOllama(messages)]
+      ? [() => generateWithOllama(messages, ollamaConfig ?? undefined)]
       : [
           () => generateWithGemini(messages),
           () => generateWithCerebras(messages),

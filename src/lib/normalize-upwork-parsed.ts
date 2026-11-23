@@ -1,6 +1,7 @@
 import { parsedUpworkJobSchema, type ParsedUpworkJob } from "@/types/upwork-lead";
 import { normalizeJobUrl } from "@/lib/upwork-posted-at";
 import { uniqueStrings } from "@/lib/unique-strings";
+import { extractConnectsFromOcr } from "@/lib/upwork-connects-ocr";
 
 function numOrNull(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
@@ -100,4 +101,18 @@ export function normalizeUpworkParsed(raw: unknown): ParsedUpworkJob {
   };
 
   return parsedUpworkJobSchema.parse(candidate);
+}
+
+/** Apply OCR heuristics when the model missed structured fields. */
+export function mergeUpworkOcrHints(
+  parsed: ParsedUpworkJob,
+  ocrText: string,
+): ParsedUpworkJob {
+  if (parsed.connectsRequired != null) return parsed;
+  const fromOcr = extractConnectsFromOcr(ocrText);
+  if (fromOcr == null) return parsed;
+  return parsedUpworkJobSchema.parse({
+    ...parsed,
+    connectsRequired: fromOcr,
+  });
 }

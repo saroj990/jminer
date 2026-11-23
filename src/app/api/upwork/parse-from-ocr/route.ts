@@ -6,7 +6,7 @@ import {
   parseUpworkExtractJson,
 } from "@/lib/ai/upwork";
 import { generateWithFallback } from "@/lib/ai/providers";
-import { normalizeUpworkParsed } from "@/lib/normalize-upwork-parsed";
+import { mergeUpworkOcrHints, normalizeUpworkParsed } from "@/lib/normalize-upwork-parsed";
 import { derivePostedAtFromRelativeText } from "@/lib/upwork-posted-at";
 
 const schema = z.object({
@@ -24,11 +24,15 @@ export async function POST(request: Request) {
     const result = await generateWithFallback(
       mode,
       buildUpworkParseFromOcrMessages(body.ocrText),
+      { userId },
     );
 
     let parsed;
     try {
-      parsed = normalizeUpworkParsed(parseUpworkExtractJson(result.text));
+      parsed = mergeUpworkOcrHints(
+        normalizeUpworkParsed(parseUpworkExtractJson(result.text)),
+        body.ocrText,
+      );
     } catch (shapeErr) {
       const message =
         shapeErr instanceof z.ZodError

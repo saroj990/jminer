@@ -28,7 +28,12 @@ export async function POST(request: Request) {
         profile: { create: { fullName: body.name, email } },
         preferences: {
           create: {
-            aiMode: process.env.AI_DEFAULT_MODE === "local" ? "local" : "online",
+            aiMode: (() => {
+              const m = process.env.AI_DEFAULT_MODE?.trim().toLowerCase();
+              return m === "local" || m === "remote" || m === "ollama"
+                ? "local"
+                : "online";
+            })(),
           },
         },
         resumes: {

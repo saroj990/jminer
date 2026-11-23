@@ -31,6 +31,7 @@ export async function POST(request: Request) {
         resume: body.resume,
         jobDescription: body.jobDescription,
       }),
+      { userId },
     );
     const tailored = extractJson<{
       summary: string;

@@ -21,9 +21,10 @@ export async function ensureProfile(userId: string) {
 export async function getAiMode(userId: string) {
   const prefs = await prisma.userPreferences.findUnique({ where: { userId } });
   if (prefs?.aiMode === "local" || prefs?.aiMode === "online") return prefs.aiMode;
-  return (process.env.AI_DEFAULT_MODE === "local" ? "local" : "online") as
-    | "online"
-    | "local";
+  const defaultMode = process.env.AI_DEFAULT_MODE?.trim().toLowerCase();
+  const useLocal =
+    defaultMode === "local" || defaultMode === "remote" || defaultMode === "ollama";
+  return (useLocal ? "local" : "online") as "online" | "local";
 }
 
 export const profileInclude = {

@@ -26,6 +26,7 @@ export async function POST(request: Request) {
         company: body.company,
         role: body.role,
       }),
+      { userId },
     );
     const letter = extractJson<{ subject: string; body: string }>(result.text);
 

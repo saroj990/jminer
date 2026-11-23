@@ -42,6 +42,7 @@ export async function POST(request: Request) {
         context: body.context,
         prompt: body.prompt,
       }),
+      { userId },
     );
 
     const parsed = extractJson<{ text: string }>(result.text);

@@ -15,7 +15,10 @@ const schema = z.object({
 });
 
 function envDefaultMode(): AIMode {
-  return process.env.AI_DEFAULT_MODE === "local" ? "local" : "online";
+  const defaultMode = process.env.AI_DEFAULT_MODE?.trim().toLowerCase();
+  const useLocal =
+    defaultMode === "local" || defaultMode === "remote" || defaultMode === "ollama";
+  return useLocal ? "local" : "online";
 }
 
 async function resolveMode(override?: AIMode): Promise<AIMode> {
@@ -36,10 +39,13 @@ export async function POST(request: Request) {
   try {
     const body = schema.parse(await request.json());
     const mode = await resolveMode(body.modeOverride);
+    const session = await auth();
+    const userId = session?.user?.id;
 
     const result = await generateWithFallback(
       mode,
       buildParseResumeMessages(body.text),
+      userId ? { userId } : undefined,
     );
 
     let raw: unknown;

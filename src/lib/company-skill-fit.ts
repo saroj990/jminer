@@ -53,6 +53,7 @@ export async function runSkillFitForListing(
   const result = await generateWithFallback(
     mode,
     buildSkillsFitMessages({ resume, jobDescription }),
+    { userId },
   );
   const analysis = skillFitAnalysisSchema.parse(extractJson(result.text));
 
