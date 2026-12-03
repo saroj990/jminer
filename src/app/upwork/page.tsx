@@ -7,6 +7,7 @@ import { Button } from "@/components/ui";
 import { ocrImageFiles } from "@/lib/upwork-ocr-client";
 import {
   formatJobPostedAt,
+  formatLeadAddedAt,
   isUsableJobUrl,
 } from "@/lib/upwork-posted-at";
 import type { ParsedUpworkJob } from "@/types/upwork-lead";
@@ -24,6 +25,7 @@ type LeadRow = {
   connectsRequired: number | null;
   postedAtText: string;
   postedAt: string | null;
+  createdAt: string;
   engagementScore: number | null;
   genuinenessScore: number | null;
   atsScore: number | null;
@@ -608,7 +610,8 @@ export default function UpworkLeadsPage() {
                 <th className="px-4 py-3">Client</th>
                 <th className="px-4 py-3">Connects</th>
                 <th className="px-4 py-3">Job URL</th>
-                <th className="px-4 py-3">Posted</th>
+                <th className="px-4 py-3">Job posted</th>
+                <th className="px-4 py-3">Added</th>
                 <th className="px-4 py-3">Engagement</th>
                 <th className="px-4 py-3">Genuine</th>
                 <th className="px-4 py-3">ATS</th>
@@ -618,13 +621,13 @@ export default function UpworkLeadsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-[var(--ink-muted)]">
+                  <td colSpan={11} className="px-4 py-8 text-[var(--ink-muted)]">
                     Loading…
                   </td>
                 </tr>
               ) : leads.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-[var(--ink-muted)]">
+                  <td colSpan={11} className="px-4 py-8 text-[var(--ink-muted)]">
                     No leads yet. Import screenshots above.
                   </td>
                 </tr>
@@ -671,7 +674,17 @@ export default function UpworkLeadsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-[var(--ink-muted)]">
-                      {formatJobPostedAt(lead.postedAt, lead.postedAtText)}
+                      <span className="block">
+                        {formatJobPostedAt(lead.postedAt, lead.postedAtText)}
+                      </span>
+                      {lead.postedAtText.trim() && lead.postedAt ? (
+                        <span className="mt-0.5 block text-[0.68rem] text-[var(--ink-muted)]">
+                          from listing: {lead.postedAtText.trim()}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--ink-muted)]">
+                      {formatLeadAddedAt(lead.createdAt)}
                     </td>
                     <td className="px-4 py-3">{scoreBadge(lead.engagementScore)}</td>
                     <td className="px-4 py-3">{scoreBadge(lead.genuinenessScore)}</td>

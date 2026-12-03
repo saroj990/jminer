@@ -73,20 +73,29 @@ function tryAbsoluteDate(text: string): Date | null {
   return null;
 }
 
+function formatLocalDateTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+/** Estimated job post time from parsed Upwork text + import capture time — not when you saved the lead. */
 export function formatJobPostedAt(
   postedAtIso: string | null | undefined,
   postedAtText: string,
 ): string {
-  if (postedAtIso) {
-    const d = new Date(postedAtIso);
-    if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
-    }
-  }
+  const formatted = formatLocalDateTime(postedAtIso);
+  if (formatted) return formatted;
   return postedAtText.trim() || "—";
+}
+
+/** When the lead row was created in jminer (save to list). */
+export function formatLeadAddedAt(createdAtIso: string | null | undefined): string {
+  return formatLocalDateTime(createdAtIso) ?? "—";
 }
 
 export const JOB_URL_NA = "N/A";

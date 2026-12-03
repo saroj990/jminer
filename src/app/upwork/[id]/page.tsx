@@ -12,6 +12,7 @@ import { Button } from "@/components/ui";
 import type { AtsAnalysis } from "@/components/upwork-ats-card";
 import {
   formatJobPostedAt,
+  formatLeadAddedAt,
   isUsableJobUrl,
 } from "@/lib/upwork-posted-at";
 import type { UpworkAnalysis } from "@/types/upwork-lead";
@@ -40,6 +41,7 @@ type LeadDetail = {
   analyzedAt: string | null;
   notes: string;
   status: string;
+  createdAt: string;
 };
 
 export default function UpworkLeadDetailPage() {
@@ -215,13 +217,20 @@ export default function UpworkLeadDetailPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-[var(--ink-muted)]">Posted</dt>
+              <dt className="text-[var(--ink-muted)]">Job posted (estimate)</dt>
               <dd>
                 {formatJobPostedAt(lead.postedAt, lead.postedAtText)}
                 {lead.postedAtText ? (
-                  <span className="text-[var(--ink-muted)]"> · OCR: {lead.postedAtText}</span>
+                  <span className="text-[var(--ink-muted)]">
+                    {" "}
+                    · from listing: {lead.postedAtText}
+                  </span>
                 ) : null}
               </dd>
+            </div>
+            <div>
+              <dt className="text-[var(--ink-muted)]">Added to jminer</dt>
+              <dd>{formatLeadAddedAt(lead.createdAt)}</dd>
             </div>
             <div>
               <dt className="text-[var(--ink-muted)]">Rate</dt>
