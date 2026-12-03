@@ -101,5 +101,5 @@ export function upworkImportFailureSummary(checks: UpworkImportCheck[]): string 
 
 /** Soft hint only — not required to save. */
 export function hasUsableJobUrlHint(parsed: ParsedUpworkJob): boolean {
-  return isUsableJobUrl(parsed.jobUrl);
+  return isUsableJobUrl(parsed.jobUrl ?? "");
 }

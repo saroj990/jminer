@@ -36,6 +36,7 @@ const createSchema = z.union([
     parsed: parsedUpworkJobSchema,
     capturedAt: z.string().datetime().optional(),
     allowDuplicate: z.boolean().optional(),
+    allowIncomplete: z.boolean().optional(),
   }),
 ]);
 
@@ -44,13 +45,15 @@ export async function POST(request: Request) {
     const userId = await requireUserId();
     const body = createSchema.parse(await request.json());
     const allowDuplicate = body.allowDuplicate === true;
+    const allowIncomplete =
+      "allowIncomplete" in body && body.allowIncomplete === true;
 
     const capturedAt =
       "capturedAt" in body && body.capturedAt
         ? new Date(body.capturedAt)
         : undefined;
 
-    if ("parsed" in body) {
+    if ("parsed" in body && !allowIncomplete) {
       const readiness = evaluateUpworkImportReadiness(body.parsed);
       if (!readiness.ready) {
         return NextResponse.json(

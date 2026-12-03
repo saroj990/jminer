@@ -14,19 +14,29 @@ function parseConnectsNumber(raw: string): number | null {
 }
 
 const CONNECT_PATTERNS = [
+  /required\s+connects?\s+to\s+submit(?:\s+a\s+proposal)?[:\s]*(\d{1,2})\b/i,
   /(?:^|[\s>])(\d{1,2})\s*connects?\s*required/i,
   /required\s*connects?\s*[:\s]*(\d{1,2})\b/i,
+  /submit(?:\s+a\s+proposal)?[:\s]*(\d{1,2})\s*connects?\b/i,
   /(\d{1,2})\s*connects?\s*to\s+apply/i,
   /(?:use|costs?|send\s+(?:a\s+)?proposal[^.\n]{0,100}?)(\d{1,2})\s*connects?\b/i,
-  /(?:^|[\s>])(\d{1,2})\s*connects?\b/i,
 ];
 
-function firstConnectsMatch(text: string): number | null {
+function firstConnectsMatch(text: string, skipAvailableZero = true): number | null {
   const normalized = text.replace(/\s+/g, " ");
   for (const re of CONNECT_PATTERNS) {
     const m = normalized.match(re);
     if (m?.[1]) {
       const n = parseConnectsNumber(m[1]);
+      if (n == null) continue;
+      if (
+        skipAvailableZero &&
+        n === 0 &&
+        /available\s+connects?\s*:\s*0/i.test(normalized) &&
+        !/required\s+connects?/i.test(normalized)
+      ) {
+        continue;
+      }
       if (n != null) return n;
     }
   }

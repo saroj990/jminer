@@ -4,6 +4,28 @@
 function timestampFromFilename(name: string): number | null {
   const base = name.replace(/\.[^.]+$/, "");
 
+  // macOS: Screenshot_2026-11-24_at_1.11.21_PM
+  const macShot =
+    /(\d{4})-(\d{2})-(\d{2})_at_(\d{1,2})\.(\d{2})\.(\d{2})_(AM|PM)/i.exec(base);
+  if (macShot) {
+    let hour = Number(macShot[4]);
+    const minute = Number(macShot[5]);
+    const second = Number(macShot[6]);
+    const pm = macShot[7].toUpperCase() === "PM";
+    if (pm && hour < 12) hour += 12;
+    if (!pm && hour === 12) hour = 0;
+    const d = new Date(
+      Number(macShot[1]),
+      Number(macShot[2]) - 1,
+      Number(macShot[3]),
+      hour,
+      minute,
+      second,
+    );
+    const t = d.getTime();
+    return Number.isFinite(t) ? t : null;
+  }
+
   const iso =
     /(\d{4})-(\d{2})-(\d{2})[ T](\d{2})[.:,-](\d{2})(?:[.:,-](\d{2}))?/i.exec(base);
   if (iso) {

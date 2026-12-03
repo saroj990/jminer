@@ -43,18 +43,18 @@ function ImportReadinessChecklist({ checks }: { checks: UpworkImportCheck[] }) {
     <div
       className={`rounded-lg border px-3 py-3 text-sm ${
         failed
-          ? "border-[var(--danger)]/40 bg-[var(--danger)]/5"
+          ? "border-amber-500/40 bg-amber-500/10"
           : "border-[var(--accent)]/40 bg-[var(--accent-soft)]"
       }`}
       role="status"
     >
       <p className="font-semibold text-[var(--ink)]">
-        {failed ? "Cannot save yet — required checklist" : "Ready to save"}
+        {failed ? "Import checklist — some items missing" : "Ready to save"}
       </p>
       <p className="mt-1 text-xs text-[var(--ink-muted)]">
         {failed
-          ? "Fix the items below and re-import screenshots. Saving is blocked to avoid incomplete leads."
-          : "All required fields were detected from your screenshots."}
+          ? "Re-parse after fixing your screenshots or paste, or use Save anyway (incomplete) if you accept missing fields."
+          : "All required fields were detected."}
       </p>
       <ul className="mt-3 space-y-2">
         {checks.map((check) => (
@@ -90,7 +90,10 @@ export default function UpworkLeadsPage() {
   const [parseError, setParseError] = useState<string | null>(null);
   const [parsePhase, setParsePhase] = useState<"ocr" | "ai" | null>(null);
   const [atsRunningId, setAtsRunningId] = useState<string | null>(null);
-  const [ocrCapturedAt, setOcrCapturedAt] = useState<string | null>(null);
+  const [importCapturedAt, setImportCapturedAt] = useState<string | null>(null);
+  const [importMode, setImportMode] = useState<"screenshot" | "paste">("screenshot");
+  const [pasteBlocks, setPasteBlocks] = useState<string[]>([""]);
+  const [previewStale, setPreviewStale] = useState(false);
   const [duplicateExisting, setDuplicateExisting] = useState<{
     id: string;
     title: string;
@@ -172,16 +175,14 @@ export default function UpworkLeadsPage() {
     if (!files?.length) return;
     setParsing(true);
     setParseError(null);
-    setParsed(null);
     setDuplicateExisting(null);
-    setOcrCapturedAt(null);
-    setImportReadiness(null);
+    if (parsed) setPreviewStale(true);
     try {
-      const picked = Array.from(files).slice(0, 3); // re-sorted inside ocrImageFiles
+      const picked = Array.from(files).slice(0, 5); // re-sorted inside ocrImageFiles
       setParsePhase("ocr");
       const ocrText = await ocrImageFiles(picked);
       const capturedAt = new Date().toISOString();
-      setOcrCapturedAt(capturedAt);
+      setImportCapturedAt(capturedAt);
       if (ocrText.trim().length < 80) {
         throw new Error(
           "OCR could not read enough text. Use full-page screenshots at normal zoom.",
@@ -200,12 +201,64 @@ export default function UpworkLeadsPage() {
         data.importReadiness ??
           evaluateUpworkImportReadiness(data.parsed),
       );
+      setPreviewStale(false);
     } catch (err) {
       setParseError(err instanceof Error ? err.message : "Parse failed");
     } finally {
       setParsing(false);
       setParsePhase(null);
     }
+  };
+
+  const onParsePaste = async () => {
+    const chunks = pasteBlocks.map((b) => b.trim()).filter(Boolean);
+    if (!chunks.length) {
+      setParseError("Add at least one paste block with job text.");
+      return;
+    }
+    setParsing(true);
+    setParseError(null);
+    setDuplicateExisting(null);
+    if (parsed) setPreviewStale(true);
+    try {
+      const capturedAt = new Date().toISOString();
+      setImportCapturedAt(capturedAt);
+      setParsePhase("ai");
+      const res = await fetch("/api/upwork/parse-from-text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chunks, capturedAt }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Parse failed");
+      setParsed(data.parsed);
+      setImportReadiness(
+        data.importReadiness ??
+          evaluateUpworkImportReadiness(data.parsed),
+      );
+      setPreviewStale(false);
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : "Parse failed");
+    } finally {
+      setParsing(false);
+      setParsePhase(null);
+    }
+  };
+
+  const updatePasteBlock = (index: number, value: string) => {
+    setPasteBlocks((prev) => prev.map((b, i) => (i === index ? value : b)));
+    if (parsed) setPreviewStale(true);
+  };
+
+  const addPasteBlock = () => {
+    setPasteBlocks((prev) => (prev.length >= 5 ? prev : [...prev, ""]));
+  };
+
+  const removePasteBlock = (index: number) => {
+    setPasteBlocks((prev) =>
+      prev.length <= 1 ? prev : prev.filter((_, i) => i !== index),
+    );
+    if (parsed) setPreviewStale(true);
   };
 
   const runAtsForLead = async (leadId: string) => {
@@ -229,11 +282,14 @@ export default function UpworkLeadsPage() {
     }
   };
 
-  const saveParsed = async (allowDuplicate = false) => {
+  const saveParsed = async (
+    allowDuplicate = false,
+    allowIncomplete = false,
+  ) => {
     if (!parsed) return;
     const readiness =
       importReadiness ?? evaluateUpworkImportReadiness(parsed);
-    if (!readiness.ready) {
+    if (!readiness.ready && !allowIncomplete) {
       setImportReadiness(readiness);
       setParseError(upworkImportFailureSummary(readiness.checks));
       return;
@@ -246,8 +302,9 @@ export default function UpworkLeadsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           parsed,
-          capturedAt: ocrCapturedAt ?? undefined,
+          capturedAt: importCapturedAt ?? undefined,
           allowDuplicate,
+          allowIncomplete: allowIncomplete || undefined,
         }),
       });
       const data = await res.json();
@@ -266,6 +323,7 @@ export default function UpworkLeadsPage() {
       setDuplicateExisting(null);
       setParseError(null);
       setImportReadiness(null);
+      setPreviewStale(false);
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -285,32 +343,125 @@ export default function UpworkLeadsPage() {
             Project leads
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-[var(--ink-muted)]">
-            Upload job screenshots (1–3 images). OCR runs in your browser; structuring uses
-            Settings → AI mode (Ollama when local).
+            Import via screenshots (browser OCR) or pasted job text. Structuring uses Settings →
+            AI mode (Ollama when local).
           </p>
         </div>
       </div>
 
       <section className="mb-8 max-w-3xl rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-[var(--shadow)]">
-        <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--ink)]">
-          Import from screenshots
-        </h2>
-        <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          Tip: one screenshot with title + connects (top-right) + client sidebar; more images
-          are ordered by filename timestamp or file date. Second shot is often Skills + Activity on
-          job.
-        </p>
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          disabled={parsing}
-          className="mt-4 block w-full text-sm text-[var(--ink-muted)] file:mr-4 file:rounded-lg file:border-0 file:bg-[var(--accent-soft)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[var(--accent)]"
-          onChange={(e) => {
-            onParseFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--ink)]">
+            Import job
+          </h2>
+          <div
+            className="flex rounded-xl border border-[var(--line)] bg-[var(--panel-muted)] p-1 text-sm"
+            role="tablist"
+            aria-label="Import mode"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={importMode === "screenshot"}
+              className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                importMode === "screenshot"
+                  ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+              onClick={() => setImportMode("screenshot")}
+            >
+              Screenshots
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={importMode === "paste"}
+              className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                importMode === "paste"
+                  ? "bg-[var(--panel)] text-[var(--ink)] shadow-sm"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              }`}
+              onClick={() => setImportMode("paste")}
+            >
+              Paste text
+            </button>
+          </div>
+        </div>
+
+        {importMode === "screenshot" ? (
+          <>
+            <p className="mt-2 text-sm text-[var(--ink-muted)]">
+              Tip: one screenshot with title + connects (top-right) + client sidebar; more images
+              are ordered by filename timestamp or file date. Second shot is often Skills +
+              Activity on job.
+            </p>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={parsing}
+              className="mt-4 block w-full text-sm text-[var(--ink-muted)] file:mr-4 file:rounded-lg file:border-0 file:bg-[var(--accent-soft)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[var(--accent)]"
+              onChange={(e) => {
+                onParseFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-[var(--ink-muted)]">
+              Copy sections from the Upwork job page into blocks (up to 5). Block 1 is usually
+              title, summary, client sidebar, and Required Connects; later blocks add description,
+              skills, and activity.
+            </p>
+            <div className="mt-4 space-y-3">
+              {pasteBlocks.map((block, i) => (
+                <div key={i} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor={`paste-block-${i}`}
+                      className="text-xs font-semibold text-[var(--ink-muted)]"
+                    >
+                      Paste block {i + 1}
+                    </label>
+                    {pasteBlocks.length > 1 ? (
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-[var(--danger)] hover:underline"
+                        onClick={() => removePasteBlock(i)}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                  <textarea
+                    id={`paste-block-${i}`}
+                    rows={6}
+                    disabled={parsing}
+                    value={block}
+                    onChange={(e) => updatePasteBlock(i, e.target.value)}
+                    placeholder="Paste job text here…"
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--panel-muted)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                type="button"
+                disabled={parsing || pasteBlocks.length >= 5}
+                onClick={addPasteBlock}
+              >
+                Add paste block
+              </Button>
+              <Button type="button" disabled={parsing} onClick={onParsePaste}>
+                {parsing ? "Parsing…" : "Parse pasted text"}
+              </Button>
+            </div>
+          </>
+        )}
+
         {parsing ? (
           <p className="mt-3 text-sm text-[var(--accent)]">
             {parsePhase === "ocr"
@@ -324,6 +475,14 @@ export default function UpworkLeadsPage() {
 
         {parsed ? (
           <div className="mt-5 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel-muted)] p-4">
+            {previewStale ? (
+              <p
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-[var(--ink)]"
+                role="status"
+              >
+                Input changed since last parse — preview may be outdated. Re-parse to refresh.
+              </p>
+            ) : null}
             <p className="text-sm font-semibold text-[var(--ink)]">{parsed.title}</p>
             <p className="text-xs text-[var(--ink-muted)]">
               Posted:{" "}
@@ -360,18 +519,32 @@ export default function UpworkLeadsPage() {
             ) : null}
             <div className="flex flex-wrap gap-2">
               <Button
-                onClick={() => saveParsed(false)}
-                disabled={saving || !importReadiness?.ready}
+                onClick={() => saveParsed(false, false)}
+                disabled={saving || previewStale || !importReadiness?.ready}
               >
                 {saving ? "Saving…" : "Save to list"}
               </Button>
+              {importReadiness && !importReadiness.ready ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => saveParsed(false, true)}
+                  disabled={saving || previewStale}
+                >
+                  Save anyway (incomplete)
+                </Button>
+              ) : null}
               {duplicateExisting ? (
                 <Button
                   variant="secondary"
-                  onClick={() => saveParsed(true)}
-                  disabled={saving || !importReadiness?.ready}
+                  onClick={() =>
+                    saveParsed(
+                      true,
+                      importReadiness ? !importReadiness.ready : false,
+                    )
+                  }
+                  disabled={saving || previewStale}
                 >
-                  Save anyway
+                  Save duplicate anyway
                 </Button>
               ) : null}
               <Button
@@ -381,6 +554,7 @@ export default function UpworkLeadsPage() {
                   setDuplicateExisting(null);
                   setParseError(null);
                   setImportReadiness(null);
+                  setPreviewStale(false);
                 }}
               >
                 Discard
